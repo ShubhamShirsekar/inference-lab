@@ -1,0 +1,8 @@
+{
+  "name": "offload-and-threads",
+  "server_bin": "${LAB}/llama.cpp/build/bin/llama-server",
+  "base_args": ["-m", "${MODEL}", "-c", "4096", "--parallel", "1", "-ngl", "99",
+                "-fa", "on", "-b", "2048", "-ub", "512"],
+  "grid": {"--n-cpu-moe": ["40", "36", "32", "28", "24"], "-t": ["4", "6", "8", "12"]},
+  "probe": {"prompt_tokens": 512, "gen_tokens": 64, "repeats": 3}
+}

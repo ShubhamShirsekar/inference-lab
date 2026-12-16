@@ -1,0 +1,10 @@
+# Copy to %UserProfile%\.wslconfig, then run `wsl --shutdown` in PowerShell.
+[wsl2]
+networkingMode=mirrored
+dnsTunneling=true
+memory=11GB
+processors=12
+swap=4GB
+
+[experimental]
+autoMemoryReclaim=disabled

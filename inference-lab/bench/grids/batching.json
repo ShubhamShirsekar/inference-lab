@@ -1,0 +1,8 @@
+{
+  "name": "batch-and-ubatch (prefill-heavy probe). Set --n-cpu-moe to your Day 4 winner first.",
+  "server_bin": "${LAB}/llama.cpp/build/bin/llama-server",
+  "base_args": ["-m", "${MODEL}", "-c", "8192", "--parallel", "1", "-ngl", "99",
+                "--n-cpu-moe", "34", "-t", "6", "-fa", "on"],
+  "grid": {"-b": ["512", "1024", "2048", "4096"], "-ub": ["128", "256", "512", "1024"]},
+  "probe": {"prompt_tokens": 2048, "gen_tokens": 32, "repeats": 3}
+}
