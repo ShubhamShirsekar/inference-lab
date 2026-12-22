@@ -1,6 +1,6 @@
 # Day 3 Results: Quantization Benchmarks
 
-**Date:** 2026-12-21
+**Date:** 2026-12-21; Q4 repeat added 2026-12-22
 **Model:** Flint v1.1, 39.79B parameters
 **llama.cpp build:** `756aea708 (13132)`
 **GPU:** NVIDIA GeForce RTX 4050 Laptop GPU, 6140 MiB reported by llama.cpp
@@ -23,13 +23,15 @@ llama-bench -m "$MODEL_<QUANT>" -ngl 99 --n-cpu-moe 34 -fa 1 -p 512 -n 64 -r 2
 | `MODEL_Q2` | Q2_K - Medium | 12.67 GiB | 13.74 +/- 3.33 | 9.63 +/- 0.57 | Complete |
 | `MODEL_Q3` | Q3_K - Medium | 17.27 GiB | 11.00 +/- 5.22 | 0.30 +/- 0.02 | Complete; initial run |
 | `MODEL_Q3` | Q3_K - Medium | 17.27 GiB | 8.84 +/- 2.05 | 0.26 +/- 0.02 | Complete; diagnostic repeat |
-| `MODEL_Q4` | Q4_K - Medium | 23.38 GiB | 5.56 +/- 0.35 | Not recorded | Interrupted with Ctrl+C during `tg64` |
+| `MODEL_Q4` | Q4_K - Medium | 23.38 GiB | 5.56 +/- 0.35 | Not recorded | Initial run; interrupted with Ctrl+C during `tg64` |
+| `MODEL_Q4` | Q4_K - Medium | 23.38 GiB | 2.95 +/- 0.24 | 0.04 +/- 0.01 | Complete; repeat added 2026-12-22 |
 
 ### Interpretation and caveats
 
 - IQ3 and Q2 had similar decode speeds in these runs; IQ3 was faster in both prefill and decode.
 - Q3's decode result was extremely low on both runs. This is not enough to conclude that Q3 quantization itself causes the slowdown: the memory and I/O samples below show substantial system pressure during benchmarking.
-- Q4's prefill result is recorded, but there is no completed decode measurement. Do not compare it as if it had a valid `tg64` result.
+- The Q4 repeat completed both tests, but its results were very slow. Its `pp512` result also differed substantially from the earlier run (2.95 vs 5.56 tok/s) despite the same reported command and build. Treat these as run-specific measurements, not a stable estimate of Q4 performance.
+- The vmstat captures below were collected during Q3 diagnostics, not the Q4 repeat, so they do not establish the cause of the Q4 results.
 - These are measurements at `--n-cpu-moe 34`, not optimized results for each quant. Offload tuning is a separate experiment.
 - No perplexity or KL-divergence quality measurements have been run yet. IQ3 is only a provisional serving candidate.
 
@@ -120,8 +122,8 @@ These samples show low free memory, large file cache, heavy block input, and int
 
 ## Day 3 status and next steps
 
-- Speed results are complete for Q2, IQ3, and Q3; Q3 was repeated because its decode result was unexpectedly low.
-- Q4 has a prefill measurement only; decode was interrupted.
+- Speed results are recorded for Q2, IQ3, Q3, and Q4. The first Q4 decode run was interrupted; a later Q4 repeat completed with `tg64 = 0.04 +/- 0.01 tok/s`.
+- Q3 and Q4 results are unexpectedly low and should be rechecked under controlled memory conditions before attributing the slowdown to quantization.
 - Quantization quality (perplexity/KL divergence) has not been measured.
 - Keep IQ3 as a provisional candidate, not a final choice.
 - Next experiment: tune CPU MoE offload and thread count, initially using a quant that completes reliably. Revisit Q3/Q4 only with the memory-pressure observations recorded.
