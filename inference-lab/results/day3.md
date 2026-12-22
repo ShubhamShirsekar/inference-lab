@@ -1,6 +1,6 @@
 # Day 3 Results: Quantization Benchmarks
 
-**Date:** 2026-12-21; Q4 repeat and preliminary quality comparison added 2026-12-22
+**Date:** 2026-12-21; Q4 repeat and 50-chunk quality comparison added 2026-12-22
 **Model:** Flint v1.1, 39.79B parameters
 **llama.cpp build:** `756aea708 (13132)`
 **GPU:** NVIDIA GeForce RTX 4050 Laptop GPU, 6140 MiB reported by llama.cpp
@@ -33,19 +33,19 @@ llama-bench -m "$MODEL_<QUANT>" -ngl 99 --n-cpu-moe 34 -fa 1 -p 512 -n 64 -r 2
 - The Q4 repeat completed both tests, but its results were very slow. Its `pp512` result also differed substantially from the earlier run (2.95 vs 5.56 tok/s) despite the same reported command and build. Treat these as run-specific measurements, not a stable estimate of Q4 performance.
 - The vmstat captures below were collected during Q3 diagnostics, not the Q4 repeat, so they do not establish the cause of the Q4 results.
 - These are measurements at `--n-cpu-moe 34`, not optimized results for each quant. Offload tuning is a separate experiment.
-- A one-chunk perplexity/KL comparison was completed against the Q4 reference logits. These preliminary quality results are recorded below; they are not a full-corpus evaluation.
+- A 50-chunk perplexity/KL comparison was completed against Q4 reference logits. Results and a base-PPL discrepancy are recorded below.
 
-## Preliminary quality comparison
+## 50-chunk quality comparison
 
-The comparison used `results/q4-smoke.kld` as the Q4 base, `--chunks 1`, `n_ctx=512`, `batch_size=2048`, and `n_seq=4`. The Q4 base perplexity reported by the comparisons was `44.0382 +/- 13.5057`. This one-chunk sample is small and the reported variation is large, so do not treat the PPL ranking as a final quality verdict.
+The comparison used `results/q4-50.kld` as the Q4 base, `--chunks 50`, `n_ctx=512`, `batch_size=2048`, and `n_seq=4`. The standalone Q4 reference run reported `PPL = 88.7170 +/- 4.27758`; the candidate KL runs each reported `Mean PPL(base) = 72.823796 +/- 3.086369`. This discrepancy should be reconciled before interpreting PPL ratios against the base.
 
-| Quant | Mean PPL (reported +/-) | Mean KL divergence vs Q4 (reported +/-) | RMS `Δp` (%) | Same top probability (%) |
+| Quant | Mean PPL (reported +/-) | Mean KL divergence vs Q4 (reported +/-) | RMS `Δp` (%) | Same top probability (%) | `tg64` (tok/s) |
 |---|---:|---:|---:|---:|
-| IQ3_XXS | 34.6828 +/- 10.0936 | 0.9007 +/- 0.1531 | 17.531 +/- 1.992 | 73.725 +/- 2.762 |
-| Q2_K | 25.7134 +/- 6.5839 | 0.8059 +/- 0.1159 | 17.495 +/- 1.971 | 74.118 +/- 2.748 |
-| Q3_K | 26.1264 +/- 6.9020 | 0.4824 +/- 0.0731 | 11.878 +/- 1.649 | 81.961 +/- 2.413 |
+| IQ3_XXS | 64.4483 +/- 2.7401 | 0.9781 +/- 0.0193 | 16.648 +/- 0.263 | 66.643 +/- 0.418 | 10.44 +/- 1.37 |
+| Q2_K | 42.1023 +/- 1.5368 | 0.9129 +/- 0.0157 | 17.267 +/- 0.257 | 65.420 +/- 0.421 | 9.63 +/- 0.57 |
+| Q3_K | 43.2112 +/- 1.6104 | 0.5934 +/- 0.0129 | 13.032 +/- 0.251 | 73.553 +/- 0.391 | 0.26 +/- 0.02 (repeat) |
 
-Q2_K is the **provisional carry-forward candidate**: its measured decode rate (9.63 tok/s) is close to IQ3_XXS (10.44 tok/s), while its one-chunk PPL was lower; its PPL was also close to Q3_K, which decoded at only 0.26 tok/s in the diagnostic repeat. Q3_K had the lowest KL divergence and highest top-probability agreement with Q4, so the quality/performance trade-off is not settled. Confirm with a larger, repeatable evaluation before making a final serving-quant decision.
+Q2_K remains the **provisional carry-forward candidate**: it had the lowest candidate PPL, and its decode rate (9.63 tok/s) is close to IQ3_XXS (10.44 tok/s). Q3_K had the lowest KL divergence and highest top-probability agreement with Q4, but its measured decode rate was only 0.26 tok/s. The reported PPL(base) mismatch means the PPL-to-base ratios should not drive a final decision until reconciled; repeat quality and speed measurements under controlled conditions before finalizing the serving quant.
 
 ## GPU memory observations during Q3
 
@@ -136,5 +136,5 @@ These samples show low free memory, large file cache, heavy block input, and int
 
 - Speed results are recorded for Q2, IQ3, Q3, and Q4. The first Q4 decode run was interrupted; a later Q4 repeat completed with `tg64 = 0.04 +/- 0.01 tok/s`.
 - Q3 and Q4 results are unexpectedly low and should be rechecked under controlled memory conditions before attributing the slowdown to quantization.
-- A preliminary one-chunk PPL/KL comparison is recorded above; a larger evaluation is still needed. Q2_K is the provisional Day 4 candidate, not a final choice.
+- A 50-chunk PPL/KL comparison is recorded above. Reconcile the standalone-Q4 vs comparison-run base PPL discrepancy and repeat under controlled conditions before finalizing; Q2_K is the provisional Day 4 candidate.
 - Next experiment: tune CPU MoE offload and thread count, starting with Q2_K. Revisit Q3/Q4 only with the memory-pressure observations recorded.
