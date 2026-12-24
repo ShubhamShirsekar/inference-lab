@@ -7,16 +7,18 @@
 ## 0. Read this first
 
 ### Why Flint v1.1 and not Qwen4-35B-A3B
-| | Flint v1.1 | Qwen4-35B-A3B |
-|---|---|---|
-| Real size (from the HF pages) | 39.8B total, ~2.5B active | **~56B total** (name is misleading), ~3B active |
-| Quants you can use | UD-IQ3_XXS 14.6 GB, UD-Q3_K_XL 18.5 GB, UD-Q4_K_XL 25.1 GB | smallest sane Q3 is ~28-30 GB, Q4_K_M 37 GB |
-| Fit in your real budget (~5 GB VRAM for weights + ~10 GB RAM page cache inside WSL2) | IQ3 just fits, Q3 spills ~3-4 GB, Q4 spills ~10 GB | everything spills heavily |
-| Architecture trivia worth studying | 256 experts (6 active + 1 shared), 35 sliding-window layers + 14 full-attention layers, 4 KV heads | hybrid linear/sparse attention, ships MTP layers for speculative decoding |
+
+|                                                                                      | Flint v1.1                                                                                         | Qwen4-35B-A3B                                                             |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Real size (from the HF pages)                                                        | 39.8B total, ~2.5B active                                                                          | **~56B total** (name is misleading), ~3B active                     |
+| Quants you can use                                                                   | UD-IQ3_XXS 14.6 GB, UD-Q3_K_XL 18.5 GB, UD-Q4_K_XL 25.1 GB                                         | smallest sane Q3 is ~28-30 GB, Q4_K_M 37 GB                               |
+| Fit in your real budget (~5 GB VRAM for weights + ~10 GB RAM page cache inside WSL2) | IQ3 just fits, Q3 spills ~3-4 GB, Q4 spills ~10 GB                                                 | everything spills heavily                                                 |
+| Architecture trivia worth studying                                                   | 256 experts (6 active + 1 shared), 35 sliding-window layers + 14 full-attention layers, 4 KV heads | hybrid linear/sparse attention, ships MTP layers for speculative decoding |
 
 Flint gives you three honest regimes on one model: **just fits** (IQ3), **spills a little** (Q3), **spills a lot** (Q4). An optional fourth rung, UD-Q2_K_XL (13.6 GB), fits comfortably. That quant ladder is your Day 3 experiment. Qwen4 is optional reading (its MTP speculative decoding is worth understanding, see Day 7).
 
 ### Honest expectations (my estimates, to be replaced by your measurements)
+
 - **100 tok/s single-stream on this model is not realistic.** Your RAM is **DDR4-3200 dual-channel** (51.2 GB/s theoretical, roughly 30-40 GB/s real), not DDR5. Back-of-envelope (`bench/roofline.py`) puts the *theoretical* decode ceiling for IQ3_XXS around 45-55 tok/s, and real engines usually reach 20-50% of that, so expect roughly **12-30 tok/s**. The Day 4 sweep tells you the truth.
 - **RAM is your real constraint.** Windows was using ~8.6 GB at idle in your spec dump. Whatever you can free before starting WSL is what the model's CPU-side experts get.
 - Under concurrency, *aggregate* tok/s can rise well above single-stream. Whether you reach 100 aggregate is a measurable stretch goal, not a promise.
@@ -24,27 +26,29 @@ Flint gives you three honest regimes on one model: **just fits** (IQ3), **spills
 - "Fine-tuning" in this project means **tuning the serving config**, not training the model.
 
 ### Concept coverage map
-| Core concept | Day | Where you touch it |
-|---|---|---|
-| Prefill (compute-bound) vs decode (memory-bound) | 1 | `roofline.py`, `llama-bench` pp vs tg |
-| Memory hierarchy and bandwidth, the roofline model | 1 | `membw.py`, `roofline.py` |
-| Model anatomy: weights, embeddings, experts, KV | 2 | `gguf_summary.py`, server startup log |
-| Quantization (bits/weight, imatrix, KLD/perplexity) | 3 | quant ladder + `llama-perplexity` |
-| MoE inference and CPU/GPU expert offload | 4 | `sweep.py` offload grid |
-| Threads, hybrid P/E cores, NUMA-ish effects | 4 | `-t` sweep |
-| KV cache sizing, GQA, sliding window, KV quantization | 5 | `kv_calc.py`, kvcache grid |
-| Flash attention | 5 | `-fa on/off` |
-| Batch vs micro-batch, prefill throughput | 6 | batching grid |
-| Continuous batching, slots, queueing | 6 | `--parallel`, load test |
-| Prefix / prompt caching | 6 | `--shared-prefix-tokens` |
-| Speculative decoding (draft, MTP, n-gram) | 7 | acceptance rate lab |
-| Sampling and OpenAI-compatible serving, tool calls | 8 | `/v1/chat/completions`, Pi |
-| Observability (`/metrics`, `/props`, nvidia-smi) | 8 | scraping during load |
-| TTFT, ITL, throughput, goodput, p95/p99, open vs closed loop, saturation (Little's law) | 9 | `loadtest.py` |
-| Benchmark methodology, reproducibility, threats to validity | 10 | report |
-| Parallelism (tensor/pipeline/expert) and other engines (vLLM, SGLang, TensorRT-LLM) | 10 | reading, you cannot run these here |
+
+| Core concept                                                                            | Day | Where you touch it                        |
+| --------------------------------------------------------------------------------------- | --- | ----------------------------------------- |
+| Prefill (compute-bound) vs decode (memory-bound)                                        | 1   | `roofline.py`, `llama-bench` pp vs tg |
+| Memory hierarchy and bandwidth, the roofline model                                      | 1   | `membw.py`, `roofline.py`             |
+| Model anatomy: weights, embeddings, experts, KV                                         | 2   | `gguf_summary.py`, server startup log   |
+| Quantization (bits/weight, imatrix, KLD/perplexity)                                     | 3   | quant ladder + `llama-perplexity`       |
+| MoE inference and CPU/GPU expert offload                                                | 4   | `sweep.py` offload grid                 |
+| Threads, hybrid P/E cores, NUMA-ish effects                                             | 4   | `-t` sweep                              |
+| KV cache sizing, GQA, sliding window, KV quantization                                   | 5   | `kv_calc.py`, kvcache grid              |
+| Flash attention                                                                         | 5   | `-fa on/off`                            |
+| Batch vs micro-batch, prefill throughput                                                | 6   | batching grid                             |
+| Continuous batching, slots, queueing                                                    | 6   | `--parallel`, load test                 |
+| Prefix / prompt caching                                                                 | 6   | `--shared-prefix-tokens`                |
+| Speculative decoding (draft, MTP, n-gram)                                               | 7   | acceptance rate lab                       |
+| Sampling and OpenAI-compatible serving, tool calls                                      | 8   | `/v1/chat/completions`, Pi              |
+| Observability (`/metrics`, `/props`, nvidia-smi)                                    | 8   | scraping during load                      |
+| TTFT, ITL, throughput, goodput, p95/p99, open vs closed loop, saturation (Little's law) | 9   | `loadtest.py`                           |
+| Benchmark methodology, reproducibility, threats to validity                             | 10  | report                                    |
+| Parallelism (tensor/pipeline/expert) and other engines (vLLM, SGLang, TensorRT-LLM)     | 10  | reading, you cannot run these here        |
 
 ### Folder layout
+
 ```
 inference-lab/
   GUIDE.md
@@ -60,6 +64,7 @@ inference-lab/
 ## Day 0: Environment (WSL2 + CUDA + llama.cpp)
 
 **Windows side**
+
 1. Install the latest NVIDIA Windows driver (it provides CUDA to WSL2). Keep the laptop plugged in. Your power plan is already *High performance*, which is right; also set the Windows power-mode slider to **Best performance** (battery mode wrecks every benchmark). Good news from your dump: the RTX 4050 showed **0 MiB used** at idle (the Intel UHD drives the display), so all 6141 MiB are ours.
 2. `wsl --install -d Ubuntu`, then `wsl --update`.
 3. Edit `%UserProfile%\.wslconfig`. Yours currently has `memory=8GB`, `processors=4` and `autoMemoryReclaim=gradual`; all three hurt this project (8 GB can't hold the model's CPU-side experts, 4 vCPUs hides your cores, and `gradual` hands the page cache, which *is* your model, back to Windows). Use:
@@ -73,6 +78,7 @@ inference-lab/
    [experimental]
    autoMemoryReclaim=disabled
    ```
+
    (`scripts/wslconfig.recommended` has the same text.) Then `wsl --shutdown` and reopen Ubuntu. That leaves ~4.5 GB for Windows, so **before every benchmark session** quit Docker Desktop, browsers, Teams and launchers, and check Task Manager shows **under ~4 GB used**. If you can't get there, drop `memory=` to 10GB and use a smaller quant.
 4. Disk: your WSL disk shows 908 GB free but its real limit is the drive holding the `.vhdx`, which is probably `C:` (122 GB free). The three quants are ~58 GB, so it fits but gets tight. To move it to `D:` (261 GB free): `wsl --manage Ubuntu --move D:\wsl\ubuntu`.
 
@@ -91,6 +97,7 @@ inference-lab/
    echo 'export PATH=/usr/local/cuda/bin:$PATH' >> ~/.bashrc && source ~/.bashrc
    nvcc --version
    ```
+
    If the `wget` 404s, use NVIDIA's CUDA downloads selector: Linux, x86_64, WSL-Ubuntu, 2.0, deb (network).
 3. Build everything and fetch the first model:
    ```bash
@@ -106,7 +113,9 @@ inference-lab/
 **Done when:** `llama-bench --help` and `llama-server --help` run, preflight passes, and the IQ3_XXS GGUF is in `models/flint/`.
 
 ### Every session (not one-time)
+
 Each time you sit down to benchmark or serve:
+
 1. Plugged in; quit Docker Desktop, browsers, Teams; Task Manager under ~4 GB used.
 2. Open Ubuntu: `cd ~/inference-lab && source scripts/env.sh && source .venv/bin/activate && bash scripts/preflight.sh`
 3. Rebuild only after a `git pull` of llama.cpp: `cd llama.cpp && git pull && cmake --build build -j"$(nproc)"`. Record the new commit hash in your notes, since it can change results.
@@ -116,10 +125,12 @@ Each time you sit down to benchmark or serve:
 ## Day 1: The mental model (prefill vs decode, bandwidth, roofline)
 
 **Learn**
+
 - A transformer forward pass has two phases. **Prefill** processes the whole prompt in parallel: big matrix-matrix multiplies, **compute-bound**. **Decode** generates one token at a time: each token must read *all active weights* from memory, so it is **memory-bandwidth-bound**.
 - Therefore `decode tok/s ≈ memory bandwidth / bytes of active weights per token`. This single formula explains most of inference engineering: why quantization speeds things up, why MoE is fast for its size, why batching helps (read the weights once, serve many tokens), why 6 GB of VRAM at 192 GB/s beats 16 GB of RAM at ~50 GB/s.
 
 **Do** (use a small model you already have, e.g. your qwen3.5-4b GGUF, to calibrate your tools)
+
 ```bash
 python bench/membw.py                      # your RAM bandwidth plateau, GB/s (expect ~30-40 on DDR4-3200 dual channel; peak is 51.2)
 llama-bench -m /path/to/qwen3.5-4b.gguf -ngl 99 -p 512 -n 128 -r 3 -fa 1
@@ -127,6 +138,7 @@ llama-bench -m /path/to/qwen3.5-4b.gguf -ngl 99 -p 512 -n 128 -r 3 -fa 1
 python bench/roofline.py --file-gb <gguf size> --total-params-b 4 --active-params-b 4 \
        --ram-bw <membw plateau> --gpu-share 1.0 --measured <tg128>
 ```
+
 **Deliverable:** `results/day1.md` with the three numbers and one paragraph: what efficiency (% of ceiling) did you get, and what do you think the missing percentage is (kernel overhead, KV reads, clocks)?
 
 **Check yourself:** Why does doubling prompt length barely change decode speed but hugely change time-to-first-token?
@@ -138,17 +150,21 @@ python bench/roofline.py --file-gb <gguf size> --total-params-b 4 --active-param
 **Learn:** a GGUF is metadata + tensors. In an MoE, per layer you have attention weights, a router, a shared expert and 256 routed experts, of which only 6 fire per token. Token embeddings are a lookup table, so a large embedding is *storage* cost, not *bandwidth* cost.
 
 **Do**
+
 ```bash
 python bench/gguf_summary.py "$MODEL_IQ3"       # bytes by bucket: experts vs attention vs embeddings
 python bench/kv_calc.py --ctx 4096,16384,262144 # predicted KV cache sizes (SWA-aware vs naive)
 scripts/serve.sh configs/baseline.env           # first load; watch the startup log
 ```
+
 In the startup log find and copy into your notes: how many layers were offloaded, the `CPU_Mapped model buffer size`, the `CUDA0 model buffer size`, the **KV buffer sizes**, and the load time. Then:
+
 ```bash
 curl -s localhost:8080/health
 curl -s localhost:8080/props | head -c 600
 curl -s localhost:8080/completion -d '{"prompt":"Write a haiku about caches.","n_predict":64}' | head -c 600
 ```
+
 **VRAM budget to plan with:** 6141 MiB total, minus ~0.5-0.8 GB for CUDA context, compute buffers and KV, leaves ~5 GB for weights. PCIe is Gen4 x8 (~16 GB/s each way): fine for decode, but it is the ceiling whenever llama.cpp copies CPU-resident weights to the GPU to speed up big prefill batches (relevant on Day 6).
 
 **Deliverable:** a memory-accounting table in `results/day2.md`: predicted (from `gguf_summary` + `kv_calc`) vs actual (from the log) for VRAM, RAM, KV. Explain every gap.
@@ -162,12 +178,14 @@ curl -s localhost:8080/completion -d '{"prompt":"Write a haiku about caches.","n
 **Learn:** bits-per-weight, why K-quants/I-quants exist, what an importance matrix does, why Unsloth's "UD" quants keep sensitive tensors at higher precision, and how to *measure* damage instead of guessing: **perplexity** and **KL divergence** against a reference.
 
 **Do**
+
 1. Speed for each rung with the same flags (edit `MODEL` or use `-m`):
    ```bash
    for m in ${MODEL_Q2:+"$MODEL_Q2"} "$MODEL_IQ3" "$MODEL_Q3" "$MODEL_Q4"; do   # Q2 only if downloaded
      llama-bench -m "$m" -ngl 99 --n-cpu-moe 34 -fa 1 -p 512 -n 64 -r 2
    done
    ```
+
    If `llama-bench` rejects `--n-cpu-moe`, check `llama-bench --help` for its spelling.
 2. Watch the spill cases (Q3 spills a little, Q4 a lot, given your ~10 GB page-cache budget): run the Q3 and Q4 benches with `vmstat 1` running in a second terminal. The `bi` column (blocks read from disk) jumping while tg collapses is the page cache failing to hold the model.
 3. Quality: fetch wikitext (`cd ~/inference-lab/llama.cpp && ./scripts/get-wikitext-2.sh`), then
@@ -179,6 +197,7 @@ curl -s localhost:8080/completion -d '{"prompt":"Write a haiku about caches.","n
    llama-perplexity -m "$MODEL_IQ3" -f wikitext-2-raw/wiki.test.raw --chunks 50 -ngl 99 --n-cpu-moe 34 \
        --kl-divergence-base results/q4.kld --kl-divergence
    ```
+
 **Deliverable:** table `quant | GB | bits/weight | pp tok/s | tg tok/s | mean KLD | perplexity`. Conclude which rung is your *serving* quant and why. (The IQ3_XXS vs Q3_K_XL question is exactly the speed-vs-quality-vs-fit trade-off, and your WSL memory cap is part of it.)
 
 **Check yourself:** Why can a *larger* quant be only slightly slower in an MoE but dramatically slower once it no longer fits in RAM?
@@ -190,9 +209,11 @@ curl -s localhost:8080/completion -d '{"prompt":"Write a haiku about caches.","n
 **Learn:** with `-ngl 99 --n-cpu-moe N`, attention, router, shared experts and the KV cache sit on the GPU, while the routed experts of the first N MoE layers stay on the CPU. Lower N pushes more experts into the 6 GB of VRAM (faster) until you run out of VRAM (crash or slowdown). Your i5-13420H is **4 P-cores (8 threads) + 4 E-cores = 12 threads**. More threads is **not** automatically better: E-cores can drag the slowest thread, and inside WSL2 you can't pin threads to P-cores, so Windows decides. The grid tests 4, 6, 8 and 12 threads.
 
 **Do**
+
 ```bash
 python bench/sweep.py bench/grids/offload.json --out results/offload.csv
 ```
+
 This restarts the server for every combo (5 N values x 4 thread counts) and records VRAM, prefill and decode speed. It takes a while; run it when you are not using the machine. Open the CSV in a spreadsheet, or `python -c "import pandas"` if you prefer.
 
 Sizing rule of thumb to choose the N range: `experts per layer ≈ (routed-expert GB from gguf_summary) / 47`. Free VRAM for experts ≈ `6 GB - Windows/display use - KV - compute buffers`.
@@ -206,14 +227,17 @@ Sizing rule of thumb to choose the N range: `experts per layer ≈ (routed-exper
 ## Day 5: KV cache and attention
 
 **Learn**
+
 - KV cache grows with context and with number of concurrent sequences: `2 × layers × kv_heads × head_dim × bytes × tokens`. **GQA** (4 KV heads vs 32 query heads) shrinks it 8x. **Sliding-window layers** (35 of Flint's 49) only need the last 513 tokens, so only the 14 full-attention layers scale with context (`kv_calc.py` shows 7 GB at 262k f16 vs 24.5 GB naive).
 - **Flash attention** computes attention in tiles without materializing the full score matrix: less memory traffic, and it is required for a quantized V cache.
 - vLLM's PagedAttention and llama.cpp's slot cache solve the same problem (fragmentation, sharing) differently; read about both.
 
 **Do**
+
 ```bash
 python bench/sweep.py bench/grids/kvcache.json --out results/kvcache.csv   # 27 combos, run overnight
 ```
+
 Edit the grid's `--n-cpu-moe` to your Day 4 winner first. Compare the KV buffer size in each server log against `kv_calc.py`; if llama.cpp allocates more than the SWA-aware number, look for `--swa-full` in `--help` and learn what it trades.
 Quality check for KV quantization: rerun the Day 3 perplexity command with `-ctk q8_0 -ctv q8_0` and `-ctk q4_0 -ctv q4_0`.
 
@@ -226,12 +250,14 @@ Quality check for KV quantization: rerun the Day 3 perplexity command with `-ctk
 ## Day 6: Batching, slots and prefix caching
 
 **Learn**
+
 - `-b` (logical batch) and `-ub` (physical micro-batch) control how prompt tokens are chunked in prefill; bigger micro-batches improve GPU utilization but cost memory.
 - **Continuous batching:** the server runs one decode step across all active sequences, and new requests join at the next step instead of waiting for a batch to finish. `--parallel N` creates N slots and splits `-c` among them (`-c 16384 --parallel 4` = 4096 tokens each).
 - **Prefix caching:** if a request's prompt starts with tokens already in a slot's cache, that prefill work is skipped.
 - For MoE, batching is **less free** than for dense models: different tokens route to different experts, so a batch reads more distinct expert weights. The load test will show how much.
 
 **Do**
+
 ```bash
 python bench/sweep.py bench/grids/batching.json --out results/batching.csv     # prefill-heavy probe
 scripts/serve.sh configs/tuned.env                                             # terminal 1
@@ -240,6 +266,7 @@ python loadtest/loadtest.py --label slots4 --levels 1,2,4 --requests 12 \
 python loadtest/loadtest.py --label prefix-off --levels 1,4 --requests 12 --shared-prefix-tokens 1024
 python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shared-prefix-tokens 1024 --cache-prompt
 ```
+
 **Deliverable:** best `(-b, -ub)` for prefill; aggregate tok/s vs concurrency curve; TTFT with and without prefix caching.
 
 **Check yourself:** Why does TTFT, not decode speed, blow up first when concurrency exceeds the number of slots?
@@ -251,6 +278,7 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
 **Learn:** a cheap *draft* proposes k tokens, the big model verifies them in **one** forward pass, and accepted tokens are free. It works because decode is memory-bound: verifying k tokens costs about the same weight reads as generating one. Speed-up depends on the **acceptance rate** and the draft's own cost. Variants: separate draft model, **MTP** heads built into the model, n-gram/lookup drafting (great for code and repetitive text). For MoE targets, verification touches more experts, which eats into the gain.
 
 **Do**
+
 1. `llama-server --help | grep -i -B1 -A2 spec` to see what your build supports (the Qwen4 page documents `--spec-type draft-mtp`; the Flint page documents no MTP head or draft model).
 2. Run the lab on a **dense pair you already have**: a larger target plus a smaller same-family draft (for example a qwen3.5 family pair). Use the flags your `--help` shows (typically `-md draft.gguf`, draft max/min tokens). Measure tok/s with and without drafting across three task types: code, chat, summarization.
 3. Try n-gram/lookup-style speculation on Flint if your build exposes it, on a repetitive-output task (code refactor).
@@ -265,6 +293,7 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
 ## Day 8: Assemble the server and make it observable
 
 **Do**
+
 1. Finalize `configs/tuned.env` from Days 3-7 (model rung, `N_CPU_MOE`, threads, `CTX`, `PARALLEL`, KV types, FA, batch sizes). Keep a one-line changelog in the file: *what changed, which measurement justified it*.
 2. Serve and verify OpenAI compatibility:
    ```bash
@@ -273,6 +302,7 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
      "model":"flint","messages":[{"role":"user","content":"Write a Python function that merges overlapping intervals."}],
      "max_tokens":512}'
    ```
+
    Flint is a reasoning model, so responses may include reasoning text; read the model card's sampling recommendations (temperature 1.0, top-p 0.95, top-k 20) and set them client-side.
 3. Point a client at it. Pi (from the HF pages), in `~/.pi/agent/models.json`:
    ```json
@@ -280,6 +310,7 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
        "baseUrl": "http://localhost:8080/v1", "api": "openai-completions", "apiKey": "none",
        "models": [ { "id": "flint" } ] } } }
    ```
+
    Install with `npm install -g @earendil-works/pi-coding-agent`, run `pi` in a project, and give it a small coding task. This is your realistic *agentic* workload: long prompts, tool calls, lots of prefix reuse. Note how it behaves.
 4. Observability while it works: `curl -s localhost:8080/metrics | head -40`, `watch -n1 nvidia-smi`, `htop`. Learn which metric is queue depth, which is prefill/decode throughput.
 5. 20-minute soak: run `loadtest.py --levels 2 --requests 40` and watch for VRAM growth, thermal throttling (`nvidia-smi -q -d PERFORMANCE`), and errors.
@@ -291,11 +322,13 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
 ## Day 9: The load-test campaign
 
 **Method (write it down before you start)**
+
 - Same machine state every run: plugged in, Windows under ~4 GB RAM used, Docker Desktop and browsers closed, WSL restarted, `.wslconfig` unchanged, cool start. Warm up first (the harness does). **3 repetitions per cell**; report medians and note variance.
 - Two configs: `baseline.env` and `tuned.env` (restart the server with each; `--parallel` is a startup flag).
 - Metrics: **TTFT** (queueing + prefill), **ITL** (inter-token latency), per-stream decode tok/s, aggregate throughput, p50/p95/p99, error rate. Define a **goodput** SLO up front, e.g. "TTFT p95 < 5 s and per-stream decode > 8 tok/s", and report the highest load that meets it.
 
 **Do** (for each config, server running):
+
 ```bash
 # 1. closed loop: capacity vs concurrency, varied prompt lengths
 python loadtest/loadtest.py --label baseline --levels 1,2,4,8 --requests 24 \
@@ -309,6 +342,7 @@ python loadtest/loadtest.py --label tuned-open --mode open --levels 0.05,0.1,0.2
 python loadtest/loadtest.py --label tuned-prefix --levels 1,4 --requests 24 \
       --shared-prefix-tokens 2048 --prompt-tokens 256 --cache-prompt
 ```
+
 **What to look for:** where aggregate tok/s stops growing (compute/bandwidth saturation), where TTFT p95 turns upward (queueing begins; Little's law: in-flight = arrival rate x latency), where errors or timeouts appear, and how p99 diverges from p50. Closed loop hides overload (users back off); open loop exposes it.
 
 **Deliverable:** raw JSONs in `results/`, one table per experiment, your goodput number per config.
@@ -320,7 +354,9 @@ python loadtest/loadtest.py --label tuned-prefix --levels 1,4 --requests 24 \
 ```bash
 python loadtest/report.py results/loadtest_baseline_*.json results/loadtest_tuned_*.json --out report/
 ```
+
 **Structure of the write-up**
+
 1. Setup: hardware, WSL2 limits, llama.cpp commit, driver, model + quant + SHA256 (`sha256sum models/flint/*.gguf`).
 2. Method: the Day 9 method, verbatim.
 3. Results: baseline vs tuned (throughput, TTFT, ITL, goodput), the Day 3-7 ablations as a "what each knob bought" table (offload, threads, FA, KV quant, batching, prefix cache, speculation).
@@ -337,6 +373,7 @@ python loadtest/report.py results/loadtest_baseline_*.json results/loadtest_tune
 ## Working with your coding agent (pi.dev)
 
 Give the agent this guide plus these sources, and ask it to verify every flag against `--help` of *your* build before running:
+
 - Flint GGUF page: https://huggingface.co/unsloth/flint-v1.1-GGUF and Unsloth's run guide: https://unsloth.ai/docs/models/flint
 - Base model card (architecture, sampling settings): https://huggingface.co/RecursiveSI/flint-v1.1
 - Qwen4 GGUF page (optional, MTP and quant tables): https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF
@@ -346,6 +383,7 @@ Give the agent this guide plus these sources, and ask it to verify every flag ag
 Good prompts: "Read `bench/client.py` and `loadtest/loadtest.py`, then add a `/metrics` scraper that records queue depth every second", "Add a `--think-budget` option to the load tester", "Parse `results/offload.csv` and plot decode tok/s vs `--n-cpu-moe` per thread count".
 
 ## Troubleshooting
+
 - **Server dies at load / CUDA OOM:** raise `--n-cpu-moe`, lower `-c`, lower `-ub`, or use `-ctk q8_0 -ctv q8_0`. Windows itself uses some VRAM.
 - **Painfully slow, disk light blinking:** model is spilling out of RAM. Check `free -h` inside WSL, close Windows apps, raise `memory=` (leave Windows 4 GB), or drop a quant rung. Fallback if WSL2's memory cap is the blocker: a native Windows build of llama.cpp avoids the VM cap entirely.
 - **Numbers jump around between runs:** laptop thermals or power mode. Plug in, set Best performance, let it cool, repeat 3 times.

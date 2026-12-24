@@ -1,0 +1,8 @@
+{
+  "name": "controlled Q2_K repeat, 40 CPU MoE layers, 4 threads, 4K context, F16 KV",
+  "server_bin": "${LAB}/llama.cpp/build/bin/llama-server",
+  "base_args": ["-m", "${MODEL}", "-c", "4096", "--parallel", "1", "-ngl", "99",
+                "--n-cpu-moe", "40", "-t", "4", "-fa", "on", "-b", "2048", "-ub", "512"],
+  "grid": {"-ctk": ["f16"], "-ctv": ["f16"]},
+  "probe": {"prompt_tokens": 512, "gen_tokens": 64, "repeats": 3}
+}
