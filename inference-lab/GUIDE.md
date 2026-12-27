@@ -1,6 +1,8 @@
 # Inference Engineering Lab: Day 0-10 (local, zero spend)
 
-**End product:** a tuned, locally hosted `llama-server` (OpenAI-compatible) running **Flint v1.1** (39.8B total, ~2.5B active MoE) on an HP Victus 15 (i5-13420H 4P+4E, 16 GB DDR4-3200 dual-channel, RTX 4050 6 GB, NVMe) under WSL2, plus a published load-test report that compares a naive baseline with your tuned config.
+**End product:** a roofline-verified, hardware-adaptive open-weight inference stack (starting with a tuned `llama-server` running **Flint v1.1** — 39.8B total, ~2.5B active MoE — on an HP Victus 15: i5-13420H 4P+4E, 16 GB DDR4-3200 dual-channel, RTX 4050 6 GB, NVMe under WSL2, then extending to free-tier Colab/Kaggle GPUs and a 1-click auto-configurator), backed by fail-fast OS/GPU telemetry & parity gates plus a published baseline-vs-tuned load-test report.
+
+> **Reference Ecosystem & Pivot Notes:** See [`docs/ecosystem-mapping.md`](./docs/ecosystem-mapping.md) and [`learnings/checkpoint-6.md`](./learnings/checkpoint-6.md) for how this curriculum maps against [`sudoingX/qwen4-35b-mtp`](https://github.com/sudoingX/qwen4-35b-mtp), [`magnitudedev/magnitude`](https://github.com/magnitudedev/magnitude), [`JustVugg/colibri`](https://github.com/JustVugg/colibri), and [`doublewordai/inference-stack`](https://github.com/doublewordai/inference-stack), including the specific open-issue failure modes our telemetry and parity gates eliminate.
 
 ---
 
@@ -44,8 +46,16 @@ Flint gives you three honest regimes on one model: **just fits** (IQ3), **spills
 | Sampling and OpenAI-compatible serving, tool calls                                      | 8   | `/v1/chat/completions`, Pi              |
 | Observability (`/metrics`, `/props`, nvidia-smi)                                    | 8   | scraping during load                      |
 | TTFT, ITL, throughput, goodput, p95/p99, open vs closed loop, saturation (Little's law) | 9   | `loadtest.py`                           |
-| Benchmark methodology, reproducibility, threats to validity                             | 10  | report                                    |
-| Parallelism (tensor/pipeline/expert) and other engines (vLLM, SGLang, TensorRT-LLM)     | 10  | reading, you cannot run these here        |
+| Benchmark methodology, reproducibility, threats to validity                             | 10  | report, `telemetry.py` parity/paging gate |
+| Parallelism (tensor/pipeline/expert), gateway routing & cloud engines (vLLM, SGLang)    | 10+ | reading + Colab T4 / Kaggle 2×T4 extension |
+
+### Ecosystem Failure Modes Built Into This Lab's Gates
+Real-world open issues across local and cluster inference projects directly inform the verification gates built into Days 2–10 (full audit in [`docs/ecosystem-mapping.md`](./docs/ecosystem-mapping.md)):
+- **Opaque VRAM/RAM allocation & hardcoded memory floors** (`magnitudedev/magnitude` `#374`, `#382`, `#388`, `#832`) → solved via deterministic GGUF/KV budgeting + user-configurable RAM/VRAM safety reserves (`--ram-reserve-gb`, `--vram-reserve-gb`).
+- **Silent GPU-to-CPU / WDDM / SSD fallbacks** (`JustVugg/colibri` `#2846`, WSL2 `mmap` double-buffering) → solved via `--load-mode none`, disabling CUDA Sysmem fallback, and a fail-fast `/proc/vmstat` zero-paging gate.
+- **Silent CUDA precision glitches & KV slot leaks on abort** (`JustVugg/colibri` `#2716` & disconnect hangs) → solved via a greedy CUDA-vs-CPU parity sanity check and a mid-stream client-abort soak test on Day 8.
+- **Deep-context OOM & speculative/MTP looping** (`sudoingX/qwen4-35b-mtp` ecosystem) → solved via pre-launch KV+MTP memory accounting and stability-checked `--spec-draft-n-max` sweeps on Day 7.
+- **Engine-agnostic routing vs. hidden tuning knobs** (`doublewordai/inference-stack`) → solved via transparent per-hardware profiles (local laptop, Colab T4, Kaggle 2×T4) exposed through a clean OpenAI-compatible alias/gateway interface.
 
 ### Folder layout
 
@@ -279,9 +289,9 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
 
 **Do**
 
-1. `llama-server --help | grep -i -B1 -A2 spec` to see what your build supports (the Qwen4 page documents `--spec-type draft-mtp`; the Flint page documents no MTP head or draft model).
+1. `llama-server --help | grep -i -B1 -A2 spec` to see what your build supports (see [`sudoingX/qwen4-35b-mtp`](https://github.com/sudoingX/qwen4-35b-mtp) for `--spec-type draft-mtp --spec-draft-n-max 2` on Qwen4-35B-A3B; Flint v1.1 ships no MTP head or draft model).
 2. Run the lab on a **dense pair you already have**: a larger target plus a smaller same-family draft (for example a qwen3.5 family pair). Use the flags your `--help` shows (typically `-md draft.gguf`, draft max/min tokens). Measure tok/s with and without drafting across three task types: code, chat, summarization.
-3. Try n-gram/lookup-style speculation on Flint if your build exposes it, on a repetitive-output task (code refactor).
+3. Try n-gram/lookup-style speculation on Flint if your build exposes it, on a repetitive-output task (code refactor). When testing MTP-capable models (locally or on Colab/Kaggle), sweep `--spec-draft-n-max` (e.g., `1, 2, 3`) and verify **both** net tok/s speedup and behavioral stability (no repetitive tool-call loops).
 4. Record the acceptance rate from the server log or the `timings` fields.
 
 **Deliverable:** table `task | draft | tok/s | speed-up | acceptance`, plus a paragraph on when it hurts.
@@ -313,7 +323,8 @@ python loadtest/loadtest.py --label prefix-on  --levels 1,4 --requests 12 --shar
 
    Install with `npm install -g @earendil-works/pi-coding-agent`, run `pi` in a project, and give it a small coding task. This is your realistic *agentic* workload: long prompts, tool calls, lots of prefix reuse. Note how it behaves.
 4. Observability while it works: `curl -s localhost:8080/metrics | head -40`, `watch -n1 nvidia-smi`, `htop`. Learn which metric is queue depth, which is prefill/decode throughput.
-5. 20-minute soak: run `loadtest.py --levels 2 --requests 40` and watch for VRAM growth, thermal throttling (`nvidia-smi -q -d PERFORMANCE`), and errors.
+5. **Parity & disconnect sanity check** (addressing silent CUDA corruption and slot-leak issues seen in `JustVugg/colibri`): run a greedy (`temperature=0`) CUDA-vs-CPU token comparison on a short prompt, then intentionally abort several streaming requests mid-generation and confirm KV slots free cleanly without hanging follow-up requests.
+6. 20-minute soak: run `loadtest.py --levels 2 --requests 40` and watch for VRAM growth, thermal throttling (`nvidia-smi -q -d PERFORMANCE`), `/proc/vmstat` paging (`bi == 0`), and errors.
 
 **Deliverable:** `docs/serving.md`: how to start, health-check, monitor and stop the server, with the final flags and why each is set.
 
@@ -376,7 +387,8 @@ Give the agent this guide plus these sources, and ask it to verify every flag ag
 
 - Flint GGUF page: https://huggingface.co/unsloth/flint-v1.1-GGUF and Unsloth's run guide: https://unsloth.ai/docs/models/flint
 - Base model card (architecture, sampling settings): https://huggingface.co/RecursiveSI/flint-v1.1
-- Qwen4 GGUF page (optional, MTP and quant tables): https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF
+- Qwen4 GGUF page & MTP reference repo: https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF and https://github.com/sudoingX/qwen4-35b-mtp
+- Reference local & cluster inference repos: https://github.com/magnitudedev/magnitude, https://github.com/JustVugg/colibri, https://github.com/doublewordai/inference-stack (mapped in [`docs/ecosystem-mapping.md`](./docs/ecosystem-mapping.md))
 - llama.cpp: https://github.com/ggml-org/llama.cpp (the server and `llama-bench` READMEs live under `tools/`; confirm paths in your checkout)
 - Unsloth quant methodology: https://unsloth.ai/docs/basics/unsloth-dynamic-v3.0-gguf
 
