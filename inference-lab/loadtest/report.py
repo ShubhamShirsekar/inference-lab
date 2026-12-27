@@ -26,7 +26,10 @@ def main():
     ap.add_argument("--out", default="report")
     a = ap.parse_args()
     runs = [json.loads(Path(f).read_text()) for f in a.files]
+    lab_root = Path(__file__).resolve().parent.parent
     out = Path(a.out)
+    if not out.is_absolute():
+        out = lab_root / out
     out.mkdir(parents=True, exist_ok=True)
     xlabel = "concurrent users" if runs[0]["mode"] == "closed" else "arrival rate (req/s)"
 

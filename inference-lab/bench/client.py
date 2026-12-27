@@ -9,14 +9,20 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import subprocess
+import sys
 import time
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 import aiohttp
 
-NAN = float("nan")
+_BENCH_DIR = str(Path(__file__).resolve().parent)
+if _BENCH_DIR not in sys.path:
+    sys.path.insert(0, _BENCH_DIR)
+
+from telemetry import NAN, GpuSnapshot, read_gpu_telemetry, summarize_stats  # noqa: E402, F401
+
 WORDS = ("cache memory token layer expert attention batch kernel bandwidth latency queue "
          "throughput decode prefill tensor vector matrix scheduler context window sample "
          "weight quantize offload thread buffer pipeline stream request slot").split()
@@ -70,14 +76,13 @@ def wait_ready(base_url, timeout_s=1200, proc=None):
     return False
 
 
-def gpu_mem_used_mb():
-    try:
-        out = subprocess.check_output(
-            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-            text=True, timeout=5)
-        return float(out.strip().splitlines()[0])
-    except Exception:  # noqa: BLE001
-        return NAN
+def gpu_telemetry() -> GpuSnapshot:
+    """Return full GPU VRAM, P-state, utilization, and thermal telemetry via telemetry.py."""
+    return read_gpu_telemetry()
+
+
+def gpu_mem_used_mb() -> float:
+    return read_gpu_telemetry().mem_used_mib
 
 
 async def calibrate(session, base_url):

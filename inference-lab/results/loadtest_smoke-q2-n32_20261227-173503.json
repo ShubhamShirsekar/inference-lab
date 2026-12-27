@@ -1,0 +1,206 @@
+{
+ "label": "smoke-q2-n32",
+ "mode": "closed",
+ "args": {
+  "base_url": "http://127.0.0.1:8080",
+  "label": "smoke-q2-n32",
+  "mode": "closed",
+  "levels": "1",
+  "requests": 3,
+  "duration": 120,
+  "prompt_tokens": "512",
+  "gen_tokens": 64,
+  "shared_prefix_tokens": 0,
+  "cache_prompt": false,
+  "warmup": 1,
+  "seed": 0,
+  "server_log": "/root/inference-lab/logs/smoke_q2_n32.log",
+  "vram_reserve_gb": 0.25,
+  "max_pgpgin_kb": 0,
+  "out": null
+ },
+ "gpu_mem_used_mb": 5425.0,
+ "telemetry": {
+  "overall_paging_flag": "CONTAMINATED_PAGING",
+  "gpu_snapshot": {
+   "ok": true,
+   "name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+   "pstate": "P0",
+   "mem_used_mib": 5425.0,
+   "mem_total_mib": 6141.0,
+   "util_gpu_pct": 23.0,
+   "util_mem_pct": 17.0,
+   "temp_c": 52.0,
+   "power_w": 26.0,
+   "sm_clock_mhz": 1935.0,
+   "mem_clock_mhz": 8001.0,
+   "error": ""
+  },
+  "server_log_audit": {
+   "status": "WARN",
+   "flags": [],
+   "verbosity": 4,
+   "avx2": true,
+   "avx_vnni": true,
+   "simd_flags": {
+    "USE_GRAPHS": 1,
+    "NATIVE_FP8": 1,
+    "SSE3": 1,
+    "SSSE3": 1,
+    "AVX": 1,
+    "AVX_VNNI": 1,
+    "AVX2": 1,
+    "F16C": 1,
+    "FMA": 1,
+    "BMI2": 1,
+    "LLAMAFILE": 1,
+    "OPENMP": 1,
+    "REPACK": 1
+   },
+   "cuda_devices": [
+    "NVIDIA GeForce RTX 4050 Laptop GPU, compute capability 8.9, VMM: yes, VRAM: 6140 MiB"
+   ],
+   "offloaded_layers": 50,
+   "total_layers": 50,
+   "model_buffers_mib": {
+    "CUDA0": 4882.76,
+    "CUDA_Host": 8092.95
+   },
+   "kv_buffers_mib": {
+    "CUDA0": 199.5
+   },
+   "compute_buffers_mib": {
+    "CUDA0": 187.27,
+    "CUDA_Host": 21.28
+   },
+   "output_buffers_mib": {
+    "CUDA_Host": 0.57
+   },
+   "cuda0_model_mib": 12975.71,
+   "cuda0_kv_mib": 199.5,
+   "cuda0_compute_mib": 208.55,
+   "cuda0_total_mib": 13384.33,
+   "cpu_model_mib": 0,
+   "cpu_mapped_mib": 0,
+   "cpu_compute_mib": 0,
+   "kv_total_mib": 199.5,
+   "warnings": [
+    "0.02.445.449 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)",
+    "0.02.693.974 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort",
+    "0.24.278.453 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)"
+   ],
+   "actionable_warnings": [
+    "0.02.693.974 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort"
+   ],
+   "errors": []
+  }
+ },
+ "server_props": "{\"default_generation_settings\":{\"params\":{\"seed\":4294967295,\"temperature\":1.0,\"dynatemp_range\":0.0,\"dynatemp_exponent\":1.0,\"top_k\":20,\"top_p\":0.949999988079071,\"min_p\":0.05000000074505806,\"top_n_sigma\":-1.0,\"xtc_probability\":0.0,\"xtc_threshold\":0.10000000149011612,\"typical_p\":1.0,\"repeat_last_n\":64,\"repeat_penalty\":1.0,\"presence_penalty\":0.0,\"frequency_penalty\":0.0,\"dry_multiplier\":0.0,\"dry_base\":1.75,\"dry_allowed_length\":2,\"dry_penalty_last_n\":64,\"mirostat\":0,\"mirostat_tau\":5.0,\"mirostat_eta\":0.10000000149011612,\"adaptive_target\":-1.0,\"adaptive_decay\":0.8999999761581421,\"max_tokens\":-1,\"n_predict\":-1,\"n_keep\":0,\"n_discard\":0,\"ignore_eos\":false,\"stream\":false,\"n_probs\":0,\"min_keep\":0,\"chat_format\":\"Content-only\",\"reasoning_format\":\"none\",\"reasoning_in_content\":false,\"generation_prompt\":\"\",\"samplers\":[\"penalties\",\"dry\",\"top_n_sigma\",\"top_k\",\"typ_p\",\"top_p\",\"min_p\",\"xtc\",\"temperature\"],\"speculative.types\":\"none\",\"timings_per_token\":false,\"post_sampling_probs\":false,\"backend_sampling\":false,\"lora\":[]},\"n_ctx\":4096},\"total_slots\":1,\"model_alias\":\"/root/inference-lab/models/flint/flint-v1.1-UD-Q2_K_XL.gguf\",\"model_ftype\":\"Q2_K - Medium\",\"model_path\":\"/root/inference-lab/models/flint/flint-v1.1-UD-Q2_K_XL.gguf\",\"modalities\":{\"vision\":false,\"video\":false,\"audio\":false},\"media_marker\":\"<__media_83o8rdcLD1O7vR4RjGkLLXx2ZHY0Sm0w__>\",\"endpoint_slots\":true,\"endpoint_props\":false,\"endpoint_metrics\":true,\"ui\":true,\"ui_settings\":{},\"chat_template\":\"{%- macro flint_text(t) -%}\\n{%- if t is string -%}\\n{{- t | replace(\\\"\\\\x00\\\", \\\"\\\") | replace(\\\"<think>\\\", \\\"\\\") | replace(\\\"</think>\\\", \\\"\\\") | replace(\\\"<|begin_of_text|>\\\", \\\"&lt;|begin_of_text|&gt;\\\") | replace(\\\"<|end_of_text|>\\\", \\\"&lt;|end_of_text|&gt;\\\") | replace(\\\"<|system|>\\\", \\\"&lt;|system|&gt;\\\") | replace(\\\"<|developer|>\\\", \\\"&lt;|developer|&gt;\\\") | replace(\\\"<|user|>\\\", \\\"&lt;|user|&gt;\\\") | replace(\\\"<|assistant|>\\\", \\\"&lt;|assistant|&gt;\\\") | replace(\\\"<|observation|>\\\", \\\"&lt;|observation|&gt;\\\") -}}\\n{%- else -%}\\n{{- t -}}\\n{%- endif -%}\\n{%- endmacro -%}\\n{%- set tool_preamble -%}\\n{%- if tools %}<|system|>\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\\n{%- for tool in tools %}\\n{%- set fn = tool.function if tool.function is defined else tool %}\\n{{ fn | tojson(ensure_ascii=False) }}\\n{%- endfor %}\\n</tools>\\n\\nFor each function call, output the function name and arguments within the following XML format:\\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value>...</tool_call>\\n{% endif -%}\\n{%- endset -%}\\n{%- set ns = namespace(tools_pending=true) -%}\\n{%- for m in messages -%}\\n{%- if ns.tools_pending and m.role != 'system' -%}\\n{{ tool_preamble }}\\n{%- set ns.tools_pending = false -%}\\n{%- endif -%}\\n{%- if m.role == 'system' -%}\\n<|system|>{{ flint_text(m.content) }}\\n{%- elif m.role == 'developer' -%}\\n<|developer|>{{ flint_text(m.content) }}\\n{%- elif m.role == 'user' -%}\\n<|user|>{{ flint_text(m.content) }}\\n{%- elif m.role == 'assistant' -%}\\n<|assistant|>\\n{%- if m.reasoning_content %}<think>{{ m.reasoning_content }}</think>{% endif -%}\\n{%- if m.content %}{{ m.content }}{% endif -%}\\n{%- if m.tool_calls -%}\\n{%- for tc in m.tool_calls -%}\\n{%- set fn = tc.function if tc.function is defined else tc -%}\\n<tool_call>{{ fn.name }}\\n{%- for k, v in fn.arguments.items() -%}\\n<arg_key>{{ k }}</arg_key><arg_value>{{ v | tojson(ensure_ascii=False) if v is not string else v }}</arg_value>\\n{%- endfor -%}\\n</tool_call>\\n{%- endfor -%}\\n{%- endif -%}\\n{%- elif m.role == 'tool' -%}\\n<|observation|><tool_response>{{ flint_text(m.content) }}</tool_response>\\n{%- endif -%}\\n{%- endfor -%}\\n{%- if ns.tools_pending -%}\\n{{ tool_preamble }}\\n{%- endif -%}\\n{%- if add_generation_prompt -%}\\n<|assistant|>\\n{%- endif -%}\",\"chat_template_caps\":{\"supports_object_arguments\":true,\"supports_parallel_tool_calls\":true,\"supports_preserve_reasoning\":true,\"supports_reasoning_effort\":false,\"supports_string_content\":true,\"supports_system_role\":true,\"supports_tool_calls\":true,\"supports_tools\":true,\"supports_typed_content\":false,\"reasoning_effort_levels\":[],\"reasoning_effort_rejected\":[]},\"bos_token\":\"<|begin_of_text|>\",\"eos_token\":\"<|end_of_text|>\",\"build_info\":\"b13132-756aea708\",\"is_sleeping\":false,\"cors_proxy_enabled\":false}",
+ "server_metrics": "# HELP llamacpp:prompt_tokens_total Number of prompt tokens processed, excluding cached tokens\n# TYPE llamacpp:prompt_tokens_total counter\nllamacpp:prompt_tokens_total 2085\n# HELP llamacpp:prompt_tokens_cached_total Number of prompt tokens reused from the cache\n# TYPE llamacpp:prompt_tokens_cached_total counter\nllamacpp:prompt_tokens_cached_total 0\n# HELP llamacpp:prompt_seconds_total Total time spent processing prompts\n# TYPE llamacpp:prompt_seconds_total counter\nllamacpp:prompt_seconds_total 12.4854\n# HELP llamacpp:tokens_predicted_total Number of generation tokens processed\n# TYPE llamacpp:tokens_predicted_total counter\nllamacpp:tokens_predicted_total 224\n# HELP llamacpp:tokens_predicted_seconds_total Total time spent generating tokens\n# TYPE llamacpp:tokens_predicted_seconds_total counter\nllamacpp:tokens_predicted_seconds_total 9.36374\n# HELP llamacpp:n_decode_total Total number of llama_decode() calls, excluding speculative decoding and multimodal decoding\n# TYPE llamacpp:n_decode_total counter\nllamacpp:n_decode_total 231\n# HELP llamacpp:n_tokens_max Largest observed sequence length (prompt + generation)\n# TYPE llamacpp:n_tokens_max counter\nllamacpp:n_tokens_max 589\n# HELP llamacpp:spec_decode_num_draft_tokens_total Speculative: Total draft tokens generated\n# TYPE llamacpp:spec_decode_num_draft_tokens_total counter\nllamacpp:spec_decode_num_draft_tokens_total 0\n# HELP llamacpp:spec_decode_num_accepted_tokens_total Speculative: Total draft tokens accepted by the target model\n# TYPE llamacpp:spec_decode_num_accepted_tokens_total counter\nllamacpp:spec_decode_num_accepted_tokens_total 0\n# HELP llamacpp:spec_decode_num_drafts_total Speculative: Total speculative decoding verification steps\n# TYPE llamacpp:spec_decode_num_drafts_total counter\nllamacpp:spec_decode_num_drafts_total 0\n# HELP llamacpp:prompt_tokens_seconds Average prompt throughput in tokens/s\n# TYPE llamacpp:prompt_tokens_seconds gauge\nllamacpp:prompt_tokens_seconds 166.996\n# HELP llamacpp:predicted_tokens_seconds Average generation throughput in tokens/s\n# TYPE llamacpp:predicted_tokens_seconds gauge\nllamacpp:predicted_tokens_seconds 23.4949\n# HELP llamacpp:requests_processing Number of requests processing\n# TYPE llamacpp:requests_processing gauge\nllamacpp:requests_processing 0\n# HELP llamacpp:requests_deferred Number of requests deferred\n# TYPE llamacpp:requests_deferred gauge\nllamacpp:requests_deferred 0\n# HELP llamacpp:n_busy_slots_per_decode Average number of busy slots per llama_decode() call\n# TYPE llamacpp:n_busy_slots_per_decode gauge\nllamacpp:n_busy_slots_per_decode 1\n",
+ "levels": [
+  {
+   "level": 1.0,
+   "requests": 3,
+   "ok": 3,
+   "errors": 0,
+   "first_error": "",
+   "wall_s": 12.679547887999433,
+   "throughput_tps": 15.142495749530513,
+   "req_per_s": 0.23660149608641426,
+   "ttft_p50_s": 1.7218319789999441,
+   "ttft_p95_s": 2.1027039924002566,
+   "ttft_p99_s": 2.136559282480284,
+   "ttft_med_s": 1.7218319789999441,
+   "ttft_min_s": 1.212943379000535,
+   "ttft_max_s": 2.1450231050002913,
+   "e2e_p50_s": 4.253783886000747,
+   "e2e_p95_s": 4.60373200560025,
+   "e2e_p99_s": 4.6348385051202055,
+   "stream_decode_tps_mean": 24.87905590546811,
+   "stream_decode_tps_med": 24.88668351333472,
+   "stream_decode_tps_min": 24.522143623757337,
+   "stream_decode_tps_max": 25.228340579312277,
+   "srv_decode_tps_med": 24.886893021517682,
+   "srv_decode_tps_min": 24.523657154601807,
+   "srv_decode_tps_max": 25.223185151791526,
+   "itl_p95_ms_mean": 49.584616600047106,
+   "prefill_tps_srv_mean": 342.9536109672625,
+   "prefill_tps_srv_med": 326.01999010783453,
+   "prefill_tps_srv_min": 260.6045326217465,
+   "prefill_tps_srv_max": 442.23631017220646,
+   "prompt_tokens_mean": 521.3333333333334,
+   "cached_tokens_mean": 0.0,
+   "paging_flag": "CONTAMINATED_PAGING",
+   "paging": {
+    "passed": false,
+    "contaminated": true,
+    "flag": "CONTAMINATED_PAGING",
+    "pgpgin_kb": 5344,
+    "disk_read_mib": 5.219,
+    "pswpin_pages": 0,
+    "pswpout_pages": 892,
+    "reason": "pgpgin=5344 KiB (5.22 MiB read from disk); pswpout=892 pages"
+   },
+   "gpu": {
+    "samples": 23,
+    "name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "mem_peak_mib": 5425.0,
+    "mem_min_mib": 5397.0,
+    "mem_total_mib": 6141.0,
+    "pstate_active": "P0",
+    "pstate_counts": {
+     "P0": 23
+    },
+    "util_gpu_med_pct": 29.0,
+    "util_gpu_max_pct": 87.0,
+    "temp_max_c": 55.0,
+    "power_max_w": 38.5,
+    "flags": []
+   }
+  }
+ ],
+ "raw": [
+  {
+   "ok": true,
+   "prompt_tokens": 522,
+   "cached_tokens": 0,
+   "gen_tokens": 64,
+   "ttft_s": 2.1450231050002913,
+   "total_s": 4.642615130000195,
+   "decode_tps": 25.228340579312277,
+   "itl_p95_ms": 49.04685769961361,
+   "srv_prefill_tps": 260.6045326217465,
+   "srv_decode_tps": 25.223185151791526,
+   "error": "",
+   "level": 1.0
+  },
+  {
+   "ok": true,
+   "prompt_tokens": 526,
+   "cached_tokens": 0,
+   "gen_tokens": 64,
+   "ttft_s": 1.7218319789999441,
+   "total_s": 4.253783886000747,
+   "decode_tps": 24.88668351333472,
+   "itl_p95_ms": 49.75840920060364,
+   "srv_prefill_tps": 326.01999010783453,
+   "srv_decode_tps": 24.886893021517682,
+   "error": "",
+   "level": 1.0
+  },
+  {
+   "ok": true,
+   "prompt_tokens": 516,
+   "cached_tokens": 0,
+   "gen_tokens": 64,
+   "ttft_s": 1.212943379000535,
+   "total_s": 3.782581232000666,
+   "decode_tps": 24.522143623757337,
+   "itl_p95_ms": 49.94858289992408,
+   "srv_prefill_tps": 442.23631017220646,
+   "srv_decode_tps": 24.523657154601807,
+   "error": "",
+   "level": 1.0
+  }
+ ]
+}

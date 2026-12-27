@@ -1,6 +1,6 @@
 {
   "name": "batch-and-ubatch (prefill-heavy probe; Day 4 winner: --n-cpu-moe 40, -t 4).",
-  "server_bin": "${LAB}/llama.cpp/build/bin/llama-server",
+  "server_bin": "${LLAMA_DIR}/build/bin/llama-server",
   "base_args": ["-m", "${MODEL}", "-c", "8192", "--parallel", "1", "-ngl", "99",
                 "--n-cpu-moe", "40", "-t", "4", "-fa", "on"],
   "grid": {"-b": ["512", "1024", "2048", "4096"], "-ub": ["128", "256", "512", "1024"]},
