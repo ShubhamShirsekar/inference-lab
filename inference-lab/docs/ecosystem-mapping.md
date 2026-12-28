@@ -1,23 +1,35 @@
 # Ecosystem Mapping, Open-Issues Audit & Lab Pivot
 
-**Date:** 2026-12-27  
-**Reference Repositories:**
+**Date:** 2026-12-27 (Updated: 2026-12-28)  
+**Core Reference Repositories:**
 1. [`sudoingX/qwen4-35b-mtp`](https://github.com/sudoingX/qwen4-35b-mtp) — Qwen4-35B-A3B native Multi-Token Prediction (MTP) speculative decoding toolkit & multi-hardware benchmarks on `llama.cpp`.
 2. [`magnitudedev/magnitude`](https://github.com/magnitudedev/magnitude) — Rust-based local inference engine with 3-tier GPU/RAM/SSD streaming, per-chip kernel compilation, and 1-click agent integration.
 3. [`JustVugg/colibri`](https://github.com/JustVugg/colibri) — Pure-C, zero-dependency hierarchical MoE inference engine with hot/warm/cold LRU expert caching across VRAM, RAM, and NVMe SSD.
 4. [`doublewordai/inference-stack`](https://github.com/doublewordai/inference-stack) — Engine-agnostic Kubernetes/Helm serving framework built around the Onwards AI Gateway for vLLM, SGLang, and TensorRT-LLM.
 
+**Validated Expansion & OSS Contribution Shortlist (`README.md` + `CONTRIBUTING.md` Verified):**
+5. [`AlexsJones/llmfit`](https://github.com/AlexsJones/llmfit) — Rust + Python hardware detector, GGUF/model VRAM+RAM fit analyzer, and `ratatui` terminal UI (`MIT`).
+6. [`mostlygeek/llama-swap`](https://github.com/mostlygeek/llama-swap) — Lightweight OpenAI-compatible proxy for on-demand hot-swapping across local `llama-server` and inference backends (`MIT`).
+7. [`vllm-project/guidellm`](https://github.com/vllm-project/guidellm) — Pure-Python SLO-aware LLM inference benchmarking and load-testing platform for OpenAI-compatible servers (`Apache-2.0`).
+8. [`V3sr/chonk.cpp`](https://github.com/V3sr/chonk.cpp) — Single-GPU CUDA & Vulkan sparse MoE GGUF inference engine with RAM/NVMe offload and cold/warm parity benchmarks (`MIT`).
+9. [`containers/ramalama`](https://github.com/containers/ramalama) — Python CLI orchestrating hardware-detected local model serving across `llama.cpp` and `vLLM` (`MIT`).
+
 ---
 
 ## 1. Where `inference-lab` Sits in the Ecosystem
 
-These four projects represent four distinct layers of modern LLM inference:
+These nine projects span the distinct layers of modern local and cluster LLM inference:
 
 | Layer | Reference Project | Focus |
 | :--- | :--- | :--- |
 | **Model-Specific Decoding Tuning** | `sudoingX/qwen4-35b-mtp` | Native MTP speculative decoding flags, context-depth probing, and A/B speedups on `llama.cpp`. |
 | **Productized Local Consumer Engine** | `magnitudedev/magnitude` | 3-tier GPU/RAM/SSD expert prefetching, auto-tuned kernels, and 1-click local agent setup. |
 | **Bare-Metal Hierarchical MoE Engine** | `JustVugg/colibri` | Pure-C zero-dep VRAM/RAM/NVMe LRU expert streaming (`pread`, `O_DIRECT`, `mmap`) for 200B–744B+ models. |
+| **Single-GPU Sparse MoE GGUF Engine** | `V3sr/chonk.cpp` | CUDA/Vulkan sparse MoE GGUF execution (95B–560B+) with RAM/NVMe spill, draft speculation, and cold/warm parity gates. |
+| **Hardware Fit & Terminal Model Selector** | `AlexsJones/llmfit` | Cross-platform GPU/RAM detection, model memory-fit scoring (`llmfit-core`), and `ratatui` terminal UX (`llmfit-tui`). |
+| **Local OpenAI Process Router / Gateway** | `mostlygeek/llama-swap` | Single-node OpenAI-compatible proxy that hot-swaps `llama-server` / local LLM processes on demand. |
+| **Multi-Engine Local Container CLI** | `containers/ramalama` | Hardware-aware Python orchestration wrapping `llama.cpp` and `vLLM` behind reproducible container runtimes. |
+| **SLO-Aware Inference Benchmarking** | `vllm-project/guidellm` | Closed/open-loop request generation, TTFT/ITL percentiles, and goodput SLO evaluation against OpenAI endpoints. |
 | **Cluster Serving Control Plane** | `doublewordai/inference-stack` | Declarative Helm deployments, model groups, and unified OpenAI-compatible gateway routing across vLLM/SGLang/TensorRT-LLM. |
 | **Roofline-Verified Lab & 1-Click Auto-Configurator** | **`inference-lab` (this repo)** | First-principles hardware/memory accounting, fail-fast OS/GPU telemetry & parity gates, reproducible closed/open-loop load testing, and a hardware-adaptive 1-click configurator spanning local laptops and free-tier cloud GPUs (Colab/Kaggle). |
 
@@ -89,3 +101,17 @@ Rather than rebuilding another standalone C/Rust engine from scratch or staying 
 3. **Leg 3 — Low-Level C++ Kernel Optimization & Rust TUI/Load Tester (Deep Systems Track):**
    - Profile Flint / MoE hot paths in `llama.cpp` with `perf` + Nsight Systems (L2-fused `gate+up+down` MoE loops, AVX-VNNI verification, async CUDA/CPU overlap).
    - Build a low-overhead Rust terminal reasoning client & live telemetry HUD (`tokio` + `reqwest` + `ratatui`).
+
+---
+
+## 5. Validated Expansion Shortlist (`README.md` & `CONTRIBUTING.md` Audit)
+
+To support upstream open-source contributions alongside Legs 1–3, we validated five active repositories directly aligned with `inference-lab`'s memory-fit budgeting, gateway routing, SLO load testing, and sparse MoE serving tracks:
+
+| Repository | Stack & License | Overlap with `inference-lab` | Distinction | Validated `CONTRIBUTING.md` Criteria |
+| :--- | :--- | :--- | :--- | :--- |
+| [`AlexsJones/llmfit`](https://github.com/AlexsJones/llmfit) | Rust (`ratatui`) + Python stdlib (`MIT`) | Hardware probing, VRAM+RAM model fit scoring (`llmfit-core`), and terminal TUI (`llmfit-tui`) — mirrors Leg 2 `--check-model` and Leg 3 `ratatui` HUD. | `llmfit` ranks fit across a scraped catalog DB; `inference-lab` inspects raw GGUF tensor/SWA/KV metadata directly and certifies zero OS paging at runtime. | No CLA; focused 1-topic PRs against `main`; `cargo fmt`, `make clippy`, `make test` (Python `scripts/` use stdlib only). |
+| [`mostlygeek/llama-swap`](https://github.com/mostlygeek/llama-swap) | Go (`MIT`) | Lightweight OpenAI-compatible local proxy hot-swapping `llama-server` / inference processes — mirrors Leg 2 alias routing. | `llama-swap` manages process lifecycle & model switching; `inference-lab` auto-tunes the underlying `--n-cpu-moe`, KV quant, and reserve flags. | No CLA; welcomes human-reviewed AI-assisted PRs; squashed commit matching `docs/development/commit-rules.md` + reproducing test for bug fixes. |
+| [`vllm-project/guidellm`](https://github.com/vllm-project/guidellm) | Python 3.11+ (`Apache-2.0`) | Closed/open-loop traffic generation, TTFT/ITL percentiles, and goodput SLO evaluation — mirrors `loadtest/loadtest.py` & `report.py`. | `guidellm` is a client-side HTTP benchmark suite; `inference-lab` couples client load tests with host `/proc/vmstat` paging, `nvidia-smi` P-state, and startup-log gates. | No CLA; `tox -e lint-check` (`ruff` formatting/linting, `mypy` type checks, and `pytest` unit tests). |
+| [`V3sr/chonk.cpp`](https://github.com/V3sr/chonk.cpp) | C/C++/CUDA/Vulkan + Python (`MIT`) | Single-GPU sparse MoE GGUF execution with RAM/NVMe offload, draft speculation, and cold/warm + token-parity gates — mirrors Legs 1 & 3. | `chonk.cpp` is a custom engine targeting 95B–560B+ MoEs; `inference-lab` certifies upstream `llama.cpp` (+ `vLLM`/`SGLang`) from 6 GB laptops to cloud GPUs. | No CLA; `python -m pytest -q tests/test_launcher.py` for launcher PRs; paired cold/warm benchmarks + exact token-match counts for engine PRs. |
+| [`containers/ramalama`](https://github.com/containers/ramalama) | Python (`MIT`) | Hardware-detected local serving orchestration spanning both `llama.cpp` and `vLLM` — mirrors Leg 2 multi-engine portability. | `ramalama` isolates runtimes inside Podman/Docker containers; `inference-lab` targets bare-metal/WSL2 roofline efficiency and explicit RAM/VRAM reserve math. | DCO sign-off (`git commit -s`), `pytest` test coverage, and explicit `Assisted-by:` trailer for AI-assisted commits. |
