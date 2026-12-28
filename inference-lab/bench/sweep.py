@@ -35,7 +35,9 @@ from client import NAN, calibrate, make_prompt, one_request, wait_ready  # noqa:
 from telemetry import (  # noqa: E402
     GpuSampler,
     audit_server_log,
+    check_gguf_fit,
     evaluate_paging_gate,
+    format_fit_report,
     read_gpu_telemetry,
     read_vmstat,
     summarize_stats,
@@ -86,17 +88,43 @@ def _r(val: float, digits: int = 2) -> float | str:
     return round(val, digits)
 
 
+def combo_to_args(combo: dict) -> list[str]:
+    args: list[str] = []
+    for k, v in combo.items():
+        if v == "__omit__":
+            continue
+        args.append(k)
+        if v is not None:
+            args.append(str(v))
+    return args
+
+
 def expand(grid: dict):
     keys = list(grid)
     for vals in itertools.product(*(grid[k] for k in keys)):
-        combo, args = dict(zip(keys, vals)), []
-        for k, v in combo.items():
-            if v == "__omit__":
-                continue
-            args.append(k)
-            if v is not None:
-                args.append(str(v))
-        yield combo, args
+        combo = dict(zip(keys, vals))
+        yield combo, combo_to_args(combo)
+
+
+def expand_spec(g: dict):
+    """Yield (combo_dict, cli_args) from either an explicit `combos` list or Cartesian `grid`."""
+    if "combos" in g:
+        for combo in g["combos"]:
+            yield combo, combo_to_args(combo)
+        return
+    yield from expand(g["grid"])
+
+
+def extract_flag_value(args: list[str], names: tuple[str, ...]) -> str | None:
+    """Return the last value assigned to any CLI flag in `names` (supports `-m val` and `--flag=val`)."""
+    val: str | None = None
+    prefixes = tuple(f"{n}=" for n in names)
+    for i, tok in enumerate(args):
+        if tok in names and i + 1 < len(args):
+            val = args[i + 1]
+        elif tok.startswith(prefixes):
+            val = tok.split("=", 1)[1]
+    return val
 
 
 def enforce_server_flags(
@@ -197,10 +225,16 @@ def main():
         help="CPU list for taskset (default: grid 'cpu_affinity' or '0-7' for P-cores; 'none' disables)",
     )
     ap.add_argument(
+        "--ram-reserve-gb",
+        type=float,
+        default=1.0,
+        help="Host/WSL2 RAM safety reserve in GiB for pre-launch GGUF fit gate",
+    )
+    ap.add_argument(
         "--vram-reserve-gb",
         type=float,
         default=0.25,
-        help="VRAM safety reserve in GiB below total VRAM for Sysmem spillover flagging",
+        help="VRAM safety reserve in GiB below total VRAM for Sysmem spillover & pre-launch fit gate",
     )
     ap.add_argument(
         "--max-pgpgin-kb",
@@ -212,6 +246,11 @@ def main():
         "--allow-mmap",
         action="store_true",
         help="Override the --load-mode none guard (only for intentional mmap reproduction)",
+    )
+    ap.add_argument(
+        "--allow-oom",
+        action="store_true",
+        help="Override soft pre-launch RAM+VRAM reserve gate (hard VM+Swap OOM is still blocked)",
     )
     a = ap.parse_args()
 
@@ -237,7 +276,7 @@ def main():
         w = csv.DictWriter(fh, FIELDS)
         if new:
             w.writeheader()
-        for idx, (combo, extra) in enumerate(expand(g["grid"])):
+        for idx, (combo, extra) in enumerate(expand_spec(g)):
             server_args = enforce_server_flags(g["base_args"], extra, allow_mmap=a.allow_mmap)
             raw_cmd = [g["server_bin"], *server_args, "--host", "127.0.0.1", "--port", str(a.port)]
             cmd, used_affinity = wrap_cpu_affinity(raw_cmd, affinity_req)
@@ -251,6 +290,33 @@ def main():
                 "error": "",
             }
             log_path = logdir / f"{out.stem}_{idx}.log"
+
+            # Pre-launch GGUF memory fit gate: block OOM bombs before spawning llama-server
+            model_arg = extract_flag_value(server_args, ("-m", "--model"))
+            load_mode_arg = extract_flag_value(server_args, ("--load-mode", "-lm")) or "none"
+            ngl_arg = extract_flag_value(server_args, ("-ngl", "--n-gpu-layers"))
+            use_cuda = ngl_arg != "0"
+            if model_arg and load_mode_arg == "none":
+                fit = check_gguf_fit(
+                    model_arg,
+                    ram_reserve_gb=a.ram_reserve_gb,
+                    vram_reserve_gb=a.vram_reserve_gb,
+                    use_cuda=use_cuda,
+                )
+                if fit.hard_vm_oom or (not fit.passed and not a.allow_oom):
+                    log_path.write_text(format_fit_report(fit) + "\n", encoding="utf-8")
+                    row["load_s"] = 0.0
+                    row["paging_flag"] = fit.flag
+                    row["audit_status"] = "FAIL"
+                    row["audit_flags"] = fit.flag
+                    row["error"] = f"{fit.flag}: {fit.reason}"
+                    w.writerow(row)
+                    fh.flush()
+                    print(f"    -> BLOCKED ({fit.flag}): {fit.reason}", flush=True)
+                    continue
+                if fit.status == "WARN":
+                    print(f"    [preflight-warn] {fit.flag}: {fit.reason}", flush=True)
+
             logf = open(log_path, "w")
             proc = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True)
             t0 = time.time()

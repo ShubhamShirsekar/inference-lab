@@ -1,11 +1,25 @@
 {
-  "name": "kv-cache type x context (Day 4 clean winner: UD-Q2_K_XL, --n-cpu-moe 32, -t 8, P-cores 0-7; quantized V needs -fa on).",
+  "name": "Day 5 clean KV-cache & Flash-Attention sweep (UD-Q2_K_XL, --n-cpu-moe 32, -t 8, P-cores 0-7; CUDA compiled FA_QUANTS = f16-f16, q8_0-q8_0, q4_0-q4_0).",
   "cpu_affinity": "0-7",
   "server_bin": "${LLAMA_DIR}/build/bin/llama-server",
   "base_args": ["-m", "${MODEL_Q2}", "--load-mode", "none", "-fit", "off", "--cache-ram", "0", "-lv", "4",
                 "--parallel", "1", "-ngl", "99", "--n-cpu-moe", "32",
-                "-t", "8", "-fa", "on", "-b", "2048", "-ub", "512"],
-  "grid": {"-ctk": ["f16", "q8_0", "q4_0"], "-ctv": ["f16", "q8_0", "q4_0"],
-           "-c": ["4096", "16384", "32768"]},
+                "-t", "8", "-b", "2048", "-ub", "512"],
+  "combos": [
+    {"-fa": "off", "-ctk": "f16",  "-ctv": "f16",  "-c": "4096"},
+    {"-fa": "off", "-ctk": "f16",  "-ctv": "f16",  "-c": "16384"},
+    {"-fa": "on",  "-ctk": "f16",  "-ctv": "f16",  "-c": "4096"},
+    {"-fa": "on",  "-ctk": "f16",  "-ctv": "f16",  "-c": "16384"},
+    {"-fa": "on",  "-ctk": "f16",  "-ctv": "f16",  "-c": "32768"},
+    {"-fa": "on",  "-ctk": "q8_0", "-ctv": "q8_0", "-c": "4096"},
+    {"-fa": "on",  "-ctk": "q8_0", "-ctv": "q8_0", "-c": "16384"},
+    {"-fa": "on",  "-ctk": "q8_0", "-ctv": "q8_0", "-c": "32768"},
+    {"-fa": "on",  "-ctk": "q8_0", "-ctv": "q8_0", "-c": "65536"},
+    {"-fa": "on",  "-ctk": "q4_0", "-ctv": "q4_0", "-c": "4096"},
+    {"-fa": "on",  "-ctk": "q4_0", "-ctv": "q4_0", "-c": "16384"},
+    {"-fa": "on",  "-ctk": "q4_0", "-ctv": "q4_0", "-c": "32768"},
+    {"-fa": "on",  "-ctk": "q4_0", "-ctv": "q4_0", "-c": "65536"},
+    {"-fa": "on",  "-ctk": "q8_0", "-ctv": "q4_0", "-c": "16384"}
+  ],
   "probe": {"prompt_tokens": 2048, "gen_tokens": 64, "repeats": 3}
 }

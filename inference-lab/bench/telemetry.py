@@ -19,6 +19,7 @@ CLI usage:
   python bench/telemetry.py path/to/server.log
   python bench/telemetry.py path/to/server.log --json --strict
   python bench/telemetry.py --hw
+  python bench/telemetry.py --check-model "$MODEL_Q2" --ram-reserve-gb 1.0 --vram-reserve-gb 0.25
 """
 from __future__ import annotations
 
@@ -453,8 +454,239 @@ def read_meminfo(path: str | Path = "/proc/meminfo") -> dict[str, float]:
         "mem_free_mib": round(raw_kb.get("MemFree", 0) / 1024.0, 1),
         "cached_mib": round(raw_kb.get("Cached", 0) / 1024.0, 1),
         "swap_total_mib": round(raw_kb.get("SwapTotal", 0) / 1024.0, 1),
+        "swap_free_mib": round(raw_kb.get("SwapFree", 0) / 1024.0, 1),
         "swap_used_mib": round((raw_kb.get("SwapTotal", 0) - raw_kb.get("SwapFree", 0)) / 1024.0, 1),
     }
+
+
+# ---------------------------------------------------------------------------
+# 2b. Pre-launch GGUF memory fit gate (--load-mode none OOM protection)
+# ---------------------------------------------------------------------------
+
+SHARD_RE = re.compile(r"^(.*)-00001-of-(\d{5})\.gguf$", re.IGNORECASE)
+
+
+def resolve_gguf_size_bytes(model_path: str | Path) -> tuple[int, int, str]:
+    """Return (total_bytes, shard_count, error) for a single or multi-shard GGUF."""
+    if not model_path:
+        return 0, 0, "empty model path"
+    p = Path(model_path)
+    if not p.is_file():
+        return 0, 0, f"model file not found: {model_path}"
+    m = SHARD_RE.match(p.name)
+    if not m:
+        return p.stat().st_size, 1, ""
+    prefix, count_s = m.group(1), m.group(2)
+    n_shards = int(count_s)
+    total = 0
+    for idx in range(1, n_shards + 1):
+        shard = p.parent / f"{prefix}-{idx:05d}-of-{n_shards:05d}.gguf"
+        if not shard.is_file():
+            return 0, idx - 1, f"missing GGUF shard: {shard}"
+        total += shard.stat().st_size
+    return total, n_shards, ""
+
+
+@dataclass
+class ModelFitResult:
+    passed: bool
+    status: str                 # PASS | WARN | FAIL
+    flag: str                   # FIT_OK | TIGHT_FIT_PAGING_RISK | PREFLIGHT_OOM_BLOCKED | HARD_VM_OOM_BLOCKED | MODEL_NOT_FOUND
+    hard_vm_oom: bool
+    model_path: str
+    shards: int
+    model_mib: float
+    model_gib: float
+    usable_vram_mib: float
+    usable_ram_mib: float
+    usable_combined_mib: float
+    usable_combined_gib: float
+    max_virtual_mib: float
+    headroom_mib: float
+    ram_reserve_gb: float
+    vram_reserve_gb: float
+    reason: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def check_gguf_fit(
+    model_path: str | Path,
+    ram_reserve_gb: float = 1.0,
+    vram_reserve_gb: float = 0.25,
+    use_cuda: bool = True,
+    context_overhead_mib: float = 1024.0,
+) -> ModelFitResult:
+    """Verify before launching llama-server (--load-mode none) that the GGUF fits in VRAM + RAM.
+
+    Prevents large quants (e.g. 17-24 GiB GGUFs inside an 11 GB WSL2 VM + 6 GB GPU) from
+    triggering Linux swap thrashing, WDDM Shared GPU Memory spillover, or whole-VM OOM crashes.
+    """
+    total_bytes, shards, err = resolve_gguf_size_bytes(model_path)
+    if err:
+        return ModelFitResult(
+            passed=False,
+            status="FAIL",
+            flag="MODEL_NOT_FOUND",
+            hard_vm_oom=False,
+            model_path=str(model_path),
+            shards=shards,
+            model_mib=0.0,
+            model_gib=0.0,
+            usable_vram_mib=0.0,
+            usable_ram_mib=0.0,
+            usable_combined_mib=0.0,
+            usable_combined_gib=0.0,
+            max_virtual_mib=0.0,
+            headroom_mib=0.0,
+            ram_reserve_gb=ram_reserve_gb,
+            vram_reserve_gb=vram_reserve_gb,
+            reason=err,
+        )
+
+    model_mib = round(total_bytes / (1024.0 * 1024.0), 1)
+    model_gib = round(total_bytes / (1024.0 ** 3), 2)
+
+    mem = read_meminfo()
+    mem_avail_mib = mem.get("mem_available_mib", 0.0)
+    swap_free_mib = mem.get("swap_free_mib", 0.0)
+    ram_res_mib = max(0.0, ram_reserve_gb * 1024.0)
+    usable_ram_mib = round(max(0.0, mem_avail_mib - ram_res_mib), 1)
+
+    gpu_free_mib = 0.0
+    usable_vram_mib = 0.0
+    if use_cuda:
+        gpu = read_gpu_telemetry()
+        if gpu.ok and not math.isnan(gpu.mem_total_mib) and not math.isnan(gpu.mem_used_mib):
+            gpu_free_mib = max(0.0, gpu.mem_total_mib - gpu.mem_used_mib)
+            vram_res_mib = max(0.0, vram_reserve_gb * 1024.0)
+            usable_vram_mib = round(max(0.0, gpu_free_mib - vram_res_mib), 1)
+
+    usable_combined_mib = round(usable_vram_mib + usable_ram_mib, 1)
+    usable_combined_gib = round(usable_combined_mib / 1024.0, 2)
+    max_virtual_mib = round(gpu_free_mib + mem_avail_mib + swap_free_mib, 1)
+    headroom_mib = round(usable_combined_mib - model_mib, 1)
+
+    # Hard ceiling: exceeds every free byte of VRAM + RAM + Swap -> guaranteed kernel/VM OOM crash
+    if max_virtual_mib > 0 and model_mib > max_virtual_mib:
+        deficit_gib = (model_mib - usable_combined_mib) / 1024.0
+        vdef_gib = (model_mib - max_virtual_mib) / 1024.0
+        return ModelFitResult(
+            passed=False,
+            status="FAIL",
+            flag="HARD_VM_OOM_BLOCKED",
+            hard_vm_oom=True,
+            model_path=str(model_path),
+            shards=shards,
+            model_mib=model_mib,
+            model_gib=model_gib,
+            usable_vram_mib=usable_vram_mib,
+            usable_ram_mib=usable_ram_mib,
+            usable_combined_mib=usable_combined_mib,
+            usable_combined_gib=usable_combined_gib,
+            max_virtual_mib=max_virtual_mib,
+            headroom_mib=headroom_mib,
+            ram_reserve_gb=ram_reserve_gb,
+            vram_reserve_gb=vram_reserve_gb,
+            reason=(
+                f"model {model_gib:.2f} GiB ({model_mib:.0f} MiB) exceeds usable VRAM+RAM budget "
+                f"{usable_combined_gib:.2f} GiB by {deficit_gib:.2f} GiB AND exceeds total free "
+                f"VRAM+RAM+Swap ({max_virtual_mib / 1024.0:.2f} GiB) by {vdef_gib:.2f} GiB"
+            ),
+        )
+
+    # Soft physical ceiling: exceeds usable VRAM + usable RAM after configured safety reserves
+    if usable_combined_mib > 0 and model_mib > usable_combined_mib:
+        deficit_gib = (model_mib - usable_combined_mib) / 1024.0
+        return ModelFitResult(
+            passed=False,
+            status="FAIL",
+            flag="PREFLIGHT_OOM_BLOCKED",
+            hard_vm_oom=False,
+            model_path=str(model_path),
+            shards=shards,
+            model_mib=model_mib,
+            model_gib=model_gib,
+            usable_vram_mib=usable_vram_mib,
+            usable_ram_mib=usable_ram_mib,
+            usable_combined_mib=usable_combined_mib,
+            usable_combined_gib=usable_combined_gib,
+            max_virtual_mib=max_virtual_mib,
+            headroom_mib=headroom_mib,
+            ram_reserve_gb=ram_reserve_gb,
+            vram_reserve_gb=vram_reserve_gb,
+            reason=(
+                f"model {model_gib:.2f} GiB ({model_mib:.0f} MiB) exceeds usable VRAM+RAM budget "
+                f"{usable_combined_gib:.2f} GiB ({usable_vram_mib:.0f} MiB VRAM + {usable_ram_mib:.0f} MiB RAM "
+                f"after reserves) by {deficit_gib:.2f} GiB"
+            ),
+        )
+
+    # Borderline fit: model weights fit, but < context_overhead_mib (~1 GiB) remains for CUDA context + KV + compute
+    if headroom_mib < context_overhead_mib:
+        return ModelFitResult(
+            passed=True,
+            status="WARN",
+            flag="TIGHT_FIT_PAGING_RISK",
+            hard_vm_oom=False,
+            model_path=str(model_path),
+            shards=shards,
+            model_mib=model_mib,
+            model_gib=model_gib,
+            usable_vram_mib=usable_vram_mib,
+            usable_ram_mib=usable_ram_mib,
+            usable_combined_mib=usable_combined_mib,
+            usable_combined_gib=usable_combined_gib,
+            max_virtual_mib=max_virtual_mib,
+            headroom_mib=headroom_mib,
+            ram_reserve_gb=ram_reserve_gb,
+            vram_reserve_gb=vram_reserve_gb,
+            reason=(
+                f"model {model_gib:.2f} GiB fits inside {usable_combined_gib:.2f} GiB usable VRAM+RAM, "
+                f"but only {headroom_mib:.0f} MiB remains for CUDA context + KV + compute buffers (minor swap risk)"
+            ),
+        )
+
+    return ModelFitResult(
+        passed=True,
+        status="PASS",
+        flag="FIT_OK",
+        hard_vm_oom=False,
+        model_path=str(model_path),
+        shards=shards,
+        model_mib=model_mib,
+        model_gib=model_gib,
+        usable_vram_mib=usable_vram_mib,
+        usable_ram_mib=usable_ram_mib,
+        usable_combined_mib=usable_combined_mib,
+        usable_combined_gib=usable_combined_gib,
+        max_virtual_mib=max_virtual_mib,
+        headroom_mib=headroom_mib,
+        ram_reserve_gb=ram_reserve_gb,
+        vram_reserve_gb=vram_reserve_gb,
+        reason=(
+            f"model {model_gib:.2f} GiB fits cleanly inside {usable_combined_gib:.2f} GiB usable VRAM+RAM "
+            f"with {headroom_mib:.0f} MiB ({headroom_mib / 1024.0:.2f} GiB) headroom for context & compute"
+        ),
+    )
+
+
+def format_fit_report(fit: ModelFitResult) -> str:
+    lines = [f"=== Pre-Launch GGUF Fit Check: {Path(fit.model_path).name or fit.model_path} ==="]
+    lines.append(f"Verdict     : {fit.status}  (flag: {fit.flag})")
+    lines.append(f"Model Size  : {fit.model_gib:.2f} GiB ({fit.model_mib:.1f} MiB across {fit.shards} file(s))")
+    lines.append(
+        f"Usable Cap  : {fit.usable_combined_gib:.2f} GiB ({fit.usable_combined_mib:.0f} MiB = "
+        f"{fit.usable_vram_mib:.0f} MiB VRAM + {fit.usable_ram_mib:.0f} MiB RAM after "
+        f"reserves {fit.vram_reserve_gb:.2f}G VRAM / {fit.ram_reserve_gb:.2f}G RAM)"
+    )
+    lines.append(
+        f"Headroom    : {fit.headroom_mib:+.1f} MiB ({fit.headroom_mib / 1024.0:+.2f} GiB)  |  "
+        f"Max Virtual (VRAM+RAM+Swap): {fit.max_virtual_mib / 1024.0:.2f} GiB"
+    )
+    lines.append(f"Detail      : {fit.reason}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -738,15 +970,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ap.add_argument("log_file", nargs="?", help="Path to a llama-server log file to audit")
     ap.add_argument("--hw", action="store_true", help="Print live /proc/vmstat, RAM, and GPU telemetry")
-    ap.add_argument("--ram-reserve-gb", type=float, default=1.0, help="RAM safety reserve for --hw budget")
-    ap.add_argument("--vram-reserve-gb", type=float, default=0.25, help="VRAM safety reserve for --hw check")
-    ap.add_argument("--no-require-cuda", action="store_true", help="Do not fail audit if CUDA0 buffer is 0")
+    ap.add_argument(
+        "--check-model",
+        metavar="GGUF_PATH",
+        help="Pre-launch GGUF size vs. live usable VRAM+RAM fit check for --load-mode none",
+    )
+    ap.add_argument("--ram-reserve-gb", type=float, default=1.0, help="RAM safety reserve for --hw / --check-model")
+    ap.add_argument("--vram-reserve-gb", type=float, default=0.25, help="VRAM safety reserve for --hw / --check-model")
+    ap.add_argument("--no-require-cuda", action="store_true", help="Do not require CUDA0 offload / GPU VRAM")
     ap.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
-    ap.add_argument("--strict", action="store_true", help="Exit non-zero if log audit status is FAIL")
+    ap.add_argument("--strict", action="store_true", help="Exit non-zero if log audit or fit check fails")
     args = ap.parse_args(argv)
 
-    if not args.log_file and not args.hw:
-        ap.error("provide a log_file to audit and/or --hw for live hardware telemetry")
+    if not args.log_file and not args.hw and not args.check_model:
+        ap.error("provide a log_file, --check-model GGUF_PATH, and/or --hw")
 
     payload: dict = {}
     exit_code = 0
@@ -758,6 +995,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             exit_code = 1
         if not args.as_json:
             print(format_audit_report(audit, source_label=args.log_file))
+
+    if args.check_model:
+        fit = check_gguf_fit(
+            args.check_model,
+            ram_reserve_gb=args.ram_reserve_gb,
+            vram_reserve_gb=args.vram_reserve_gb,
+            use_cuda=not args.no_require_cuda,
+        )
+        payload["model_fit"] = fit.to_dict()
+        if not fit.passed:
+            exit_code = 1
+        if not args.as_json:
+            if args.log_file:
+                print()
+            print(format_fit_report(fit))
 
     if args.hw:
         vm = read_vmstat()
@@ -771,7 +1023,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "vram_reserve_gb": args.vram_reserve_gb,
         }
         if not args.as_json:
-            if args.log_file:
+            if args.log_file or args.check_model:
                 print()
             print(format_hw_report(args.ram_reserve_gb, args.vram_reserve_gb))
 

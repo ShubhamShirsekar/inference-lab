@@ -1,0 +1,10 @@
+{
+  "name": "day3-quant-ladder-clean-pcores (fixed --n-cpu-moe 34, -t 8, --load-mode none)",
+  "cpu_affinity": "0-7",
+  "server_bin": "${LLAMA_DIR}/build/bin/llama-server",
+  "base_args": ["--load-mode", "none", "-fit", "off", "--cache-ram", "0", "-lv", "4",
+                "-c", "4096", "--parallel", "1", "-ngl", "99", "--n-cpu-moe", "34",
+                "-t", "8", "-fa", "on", "-b", "2048", "-ub", "512"],
+  "grid": {"-m": ["${MODEL_Q2}", "${MODEL_IQ3}", "${MODEL_Q3}", "${MODEL_Q4}"]},
+  "probe": {"prompt_tokens": 512, "gen_tokens": 64, "repeats": 3}
+}
