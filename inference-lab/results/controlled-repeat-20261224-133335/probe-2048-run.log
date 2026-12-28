@@ -1,0 +1,2 @@
+[0] {"-ctk": "f16", "-ctv": "f16"}
+    -> ok=True decode=3.14 prefill=7.81 vram=3669.0

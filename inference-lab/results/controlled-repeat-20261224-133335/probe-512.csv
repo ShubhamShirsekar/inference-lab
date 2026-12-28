@@ -1,0 +1,2 @@
+idx,config,ok,load_s,gpu_mem_mb,ttft_s,prefill_tps,decode_tps_srv,decode_tps_client,error
+0,"{""-ctk"": ""f16"", ""-ctv"": ""f16""}",True,126.4,3669.0,99.062,5.35,0.89,0.89,

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run inside WSL2 Ubuntu, from ~/inference-lab (must live on the Linux filesystem, not /mnt/c).
+# Run inside WSL2 Ubuntu, from ~/inference-lab-repo/inference-lab (must live on ext4, not /mnt/c).
 set -euo pipefail
-LAB="${LAB:-$HOME/inference-lab}"
-mkdir -p "$LAB"/{models,logs,results}
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+mkdir -p "$LAB"/{logs,results} "$MODELS_DIR"
 
 sudo apt-get update
 sudo apt-get install -y build-essential cmake git curl ccache python3-venv python3-pip \
@@ -12,11 +12,11 @@ sudo apt-get install -y build-essential cmake git curl ccache python3-venv pytho
 command -v nvcc >/dev/null || { echo "nvcc missing: install the CUDA toolkit for WSL-Ubuntu from NVIDIA's CUDA downloads page, then re-run."; exit 1; }
 nvidia-smi
 
-python3 -m venv "$LAB/.venv"
-"$LAB/.venv/bin/pip" install -U pip aiohttp numpy matplotlib gguf "huggingface_hub[cli]"
+python3 -m venv "$VENV_DIR"
+"$VENV_DIR/bin/pip" install -U pip aiohttp numpy matplotlib gguf "huggingface_hub[cli]"
 
-[ -d "$LAB/llama.cpp" ] || git clone https://github.com/ggml-org/llama.cpp "$LAB/llama.cpp"
-cd "$LAB/llama.cpp"
+[ -d "$LLAMA_DIR" ] || git clone https://github.com/ggml-org/llama.cpp "$LLAMA_DIR"
+cd "$LLAMA_DIR"
 git pull --ff-only
 # RTX 4050 laptop = Ada Lovelace = compute capability 8.9
 cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=89 -DCMAKE_BUILD_TYPE=Release
